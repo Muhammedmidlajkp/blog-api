@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Blog API Frontend</title>
+  <style>
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: #f4f6f8;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 90%;
+      max-width: 700px;
+      background: #fff;
+      margin: 30px auto;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+      position: relative;
+    }
+    h1 {
+      text-align: center;
+      color: #333;
+      margin-bottom: 20px;
+    }
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 25px;
+    }
+    input, textarea {
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 14px;
+      resize: none;
+    }
+    button {
+      padding: 10px;
+      background: #007bff;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 15px;
+      transition: background 0.2s ease-in-out;
+    }
+    button:hover {
+      background: #0056b3;
+    }
+    .post {
+      background: #8fbff3;
+      padding: 15px;
+      margin-bottom: 15px;
+      border-radius: 8px;
+    }
+    .post h3 {
+      margin: 0 0 5px 0;
+      color: #222;
+    }
+    .post p {
+      margin: 5px 0 10px;
+      color: #444;
+    }
+    .post small {
+      color: #666;
+      font-size: 12px;
+    }
+    .delete-btn {
+      margin-top: 10px;
+      background: #dc3545;
+    }
+    .delete-btn:hover {
+      background: #a71d2a;
+    }
+    #logoutBtn {
+      background:#ff4757; 
+      color:white; 
+      border:none; 
+      padding:8px 14px; 
+      border-radius:6px; 
+      cursor:pointer; 
+      position: absolute;
+      top: 20px;
+      right: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1> Blog Posts</h1>
+
+    
+   
+
+    <form id="postForm">
+      <input type="text" id="title" placeholder="Enter Title" required />
+      <textarea id="content" rows="4" placeholder="Write your content..." required></textarea>
+      <input type="text" id="author" placeholder="Author Name" required />
+      <button type="submit"> Add Post</button>
+      <button id="logoutBtn">🚪 Logout</button>
+    </form>
+
+    <div id="posts"></div>
+  </div>
+
+  <script>
+  const API_URL = "http://localhost:5000/api/posts";
+  const token = localStorage.getItem("token");
+  let editId = null; 
+  let allPosts = []; 
+
+  // helper: attach headers with JWT
+  function authHeaders() {
+    return {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + token
+    };
+  }
+
+  // redirect if not logged in
+  if (!token) {
+    window.location.href = "signin.html";
+  }
+
+  // Logout handler
+  document.getElementById("logoutBtn").addEventListener("click", () => {
+    localStorage.removeItem("token"); 
+    window.location.href = "signin.html"; 
+  });
+
+  async function loadPosts() {
+    const res = await fetch(API_URL, { headers: authHeaders() });
+
+    if (res.status === 401 || res.status === 403) {
+      localStorage.removeItem("token");
+      window.location.href = "signin.html";
+      return;
+    }
+
+    allPosts = await res.json(); 
+    const postsDiv = document.getElementById("posts");
+    postsDiv.innerHTML = "";
+
+    allPosts.forEach(post => {
+      const div = document.createElement("div");
+      div.className = "post";
+      div.innerHTML = `
+        <h3>${post.title}</h3>
+        <p>${post.content}</p>
+        <small>${post.author}</small>
+        <br>
+        <button onclick="startEdit('${post.id}', '${post.title}', '${post.content}', '${post.author}')">✏ Edit</button>
+        <button class="delete-btn" onclick="deletePost('${post.id}')">🗑 Delete</button>
+      `;
+      postsDiv.appendChild(div);
+    });
+  }
+
+  document.getElementById("postForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = document.getElementById("title").value.trim();
+    const content = document.getElementById("content").value.trim();
+    const author = document.getElementById("author").value.trim();
+
+    if (!editId) {
+      const duplicate = allPosts.find(
+        post =>
+          post.title.toLowerCase() === title.toLowerCase() &&
+          post.content.toLowerCase() === content.toLowerCase() &&
+          post.author.toLowerCase() === author.toLowerCase()
+      );
+      if (duplicate) {
+        alert("This blog post already exists!");
+        return; 
+      }
+    }
+
+    if (editId) {
+      await fetch(`${API_URL}/${editId}`, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: JSON.stringify({ title, content, author })
+      });
+      editId = null; 
+      e.target.querySelector("button").innerText = " Add Post";
+    } else {
+      await fetch(API_URL, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ title, content, author })
+      });
+    }
+
+    e.target.reset();
+    loadPosts();
+  });
+
+  function startEdit(id, title, content, author) {
+    editId = id;
+    document.getElementById("title").value = title;
+    document.getElementById("content").value = content;
+    document.getElementById("author").value = author;
+    document.querySelector("#postForm button").innerText = " Save Changes";
+  }
+
+  async function deletePost(id) {
+    await fetch(`${API_URL}/${id}`, { method: "DELETE", headers: authHeaders() });
+    loadPosts();
+  }
+
+  loadPosts();
+</script>
+
+</body>
+</html>
